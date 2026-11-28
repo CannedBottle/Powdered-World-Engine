@@ -210,6 +210,10 @@ public partial class CollisionComponent : StaticBody2D
 	/// </summary>
 	[Export] public PowderSimulation Simulation;
 
+	[ExportGroup("Line Simplification")]
+	[Export] bool SimplifyLines = true;
+	[Export] double DouglasPeuckerEpsilon = 0.6;
+
 	/// <summary>
 	/// Contains the endpoints of the chains as keys (each unclosed chain has 2 entries, both pointing to the same Chain object)
 	/// </summary>
@@ -229,6 +233,10 @@ public partial class CollisionComponent : StaticBody2D
 		foreach(Chain chain in closedChains)
 		{
 			Vector2[] points = chain.SegmentsToArray();
+			if (SimplifyLines)
+			{
+				points = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, points);	
+			}
 
 			for(int i = 0; i < points.Length; i += 2)
 			{
@@ -254,7 +262,7 @@ public partial class CollisionComponent : StaticBody2D
 		UpdateAllPolygons();
 
 		// uncomment to show debug isolines
-		//QueueRedraw(); 
+		QueueRedraw(); 
 	}
 
 	/// <summary>
@@ -397,6 +405,11 @@ public partial class CollisionComponent : StaticBody2D
 				CollisionPolygon2D polygon = (CollisionPolygon2D)childrenList[i + polygonStartIndex];
 				polygon.Polygon = chain.SegmentsToArray();
 				
+				if (SimplifyLines)
+				{
+					polygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, polygon.Polygon);	
+				}
+				
 			}
 			else // else create a new polygon
 			{
@@ -406,13 +419,17 @@ public partial class CollisionComponent : StaticBody2D
 
 				newPolygon.Polygon = chain.SegmentsToArray();
 
+				if (SimplifyLines)
+				{
+					newPolygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, newPolygon.Polygon);
+				}
+
 				AddChild(newPolygon);
 			}
 
 			i++;
 		}
 
-		GD.Print("Closed Chains: " + closedChains.Count);
 		// delete any unnecessary nodes
 		if(closedChains.Count < GetChildren().Count - polygonStartIndex)
 		{
@@ -603,5 +620,62 @@ public partial class CollisionComponent : StaticBody2D
 		
 
 	}
+
+	public double PerpendicularDistance(Vector2 point, Segment line)
+	{
+		// distance from point to line formula, using a line defined by 2 points: 
+		// https://en.wikipedia.org/wiki/Distance_from_a_point_to_a_line
+		double lengthSq = Math.Pow(line.endPoint.X - line.startPoint.X, 2) + Math.Pow(line.endPoint.Y - line.startPoint.Y, 2);
+
+		if(lengthSq == 0)
+		{
+			return Math.Sqrt(Math.Pow(point.X - line.startPoint.X, 2) + Math.Pow(point.Y - line.endPoint.Y, 2));
+		}
+
+		return Math.Abs(point.X * (line.endPoint.Y - line.startPoint.Y) - point.Y * (line.endPoint.X - line.startPoint.X) + line.endPoint.X * line.startPoint.Y - line.endPoint.Y * line.startPoint.X) / 
+		Math.Sqrt(lengthSq);
+	}
+
+	/// <summary>
+	/// optimizes a line defined by an array of points by recursively deleting points from the line while keeping the overall shape.
+	/// </summary>
+	/// <param name="epsilon"></param>
+	/// <param name="points"></param>
+	/// <returns></returns>
+	public Vector2[] DouglasPeucker(double epsilon, Vector2[] points)
+	{
+		double distMax = 0;
+		// index of max dist point
+		int index = 0;
+		int endIndex = points.Length - 1;
+
+		for(int i = 1; i < endIndex; i++) // get max dist (skip first and last points since they make the line it is comparing against)
+		{
+			double dist = PerpendicularDistance(points[i], new Segment(points[0], points[endIndex]));
+
+			if(dist > distMax)
+			{
+				index = i;
+				distMax = dist;
+			}
+		}
+
+		Vector2[] ResultList;
+
+		if(distMax > epsilon)
+		{
+			Vector2[] Results1 = DouglasPeucker(epsilon, points[..(index + 1)]);
+			Vector2[] Results2 = DouglasPeucker(epsilon, points[index..]);
+
+			ResultList = [.. Results1, .. Results2];
+		}
+		else
+		{
+			ResultList = [points[0], points[endIndex]];
+		}
+
+		return ResultList;
+	}
+
 
 }
