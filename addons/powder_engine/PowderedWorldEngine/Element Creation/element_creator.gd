@@ -6,6 +6,8 @@ extends VBoxContainer
 @onready var type_selection: OptionButton = $Type/TypeSelection
 @onready var move_type_selection: OptionButton = $MoveType/MoveTypeSelection
 @onready var behavior_picker: EditorResourcePicker = $HBoxContainer/BehaviorPicker
+@onready var collision_selection: CheckBox = $GeneratesCollisions/CenterContainer/CollisionSelection
+
 
 # ----------------------------------------------------------- Visuals
 @onready var color_selection: ColorPickerButton = $VisualSection/VBoxContainer/Color/ColorSelection
@@ -72,6 +74,7 @@ func _ready() -> void:
 	type_selection.item_selected.connect(_type_changed)
 	move_type_selection.item_selected.connect(_move_type_changed)
 	behavior_picker.resource_changed.connect(_custom_behavior_changed)
+	collision_selection.toggled.connect(collision_mode_changed)
 	
 	color_selection.popup_closed.connect(_color_changed)
 	noise_strength_field.value_changed.connect(_noise_strength_changed)
@@ -170,6 +173,8 @@ func update_button_states():
 		move_type_selection.get_parent().hide()
 	else:
 		move_type_selection.get_parent().show()
+	
+	collision_selection.button_pressed = temp_attributes[selected_element].GeneratesCollisions
 	
 	# ------------- Visuals --------------------- #
 	color_selection.color = temp_attributes[selected_element].BaseColor
@@ -451,6 +456,10 @@ func _on_reaction_removed(reaction_num: int):
 	temp_attributes[selected_element].RemoveReaction(reaction_num)
 	# shift all editors indexes since the old one was removed
 	update_reaction_section()
+
+func collision_mode_changed(on: bool):
+	
+	temp_attributes[get_selected_element()].GeneratesCollisions = on
 
 # ------ flammable
 func _on_burnspeed_changed(new_value: int):

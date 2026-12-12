@@ -169,9 +169,14 @@ public partial class ElementAttributes : Resource
 	/// </summary>
 	[Export] public float BurnSpeed = 1f;
 
+	/// <summary>
+	/// Whether or not this element will be a part of collision generation, if used with the built-in collision system. This decides if this element will generate collisions that interact with the physics engine.
+	/// </summary>
+	[Export] public bool GeneratesCollisions = false;
+
 	// ---------------------------------------------
 
-	public ElementAttributes(ElementTypes EType, MoveTypes EMoveType, Color EColor, float ENoiseStrength, Godot.Collections.Array<ElementFlags>? EFlags, Godot.Collections.Array<Reaction> EReactions, ElementBehavior behavior)
+	public ElementAttributes(ElementTypes EType, MoveTypes EMoveType, Color EColor, float ENoiseStrength, Godot.Collections.Array<ElementFlags>? EFlags, Godot.Collections.Array<Reaction> EReactions, ElementBehavior behavior, bool GeneratesCollisions = false)
 	{
 			
 		Type = EType;
@@ -181,6 +186,7 @@ public partial class ElementAttributes : Resource
 		Flags = EFlags;
 		Reactions = EReactions;
 		CustomBehavior = behavior;
+		this.GeneratesCollisions = GeneratesCollisions;
 		
 		if(Flags == null)
 		{
@@ -256,7 +262,7 @@ public partial class ElementAttributes : Resource
 			clonedReactions.Add((Reaction)reaction.Duplicate(true));
 		}
 
-		return new ElementAttributes(Type, MovementType, BaseColor, NoiseStrength, Flags.Duplicate(true), clonedReactions, CustomBehavior);
+		return new ElementAttributes(Type, MovementType, BaseColor, NoiseStrength, Flags.Duplicate(true), clonedReactions, CustomBehavior, GeneratesCollisions);
 	}
 
 	public StringName GetTypeStrN()

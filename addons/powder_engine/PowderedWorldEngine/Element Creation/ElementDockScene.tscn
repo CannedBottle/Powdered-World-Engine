@@ -205,6 +205,26 @@ popup/item_2/id = 2
 popup/item_3/text = "GAS"
 popup/item_3/id = 3
 
+[node name="GeneratesCollisions" type="HBoxContainer" parent="." unique_id=1631664446]
+layout_mode = 2
+
+[node name="CollisionLabel" type="Label" parent="GeneratesCollisions" unique_id=1901322375]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Whether or not this element will be a part of collision generation, if used with the built-in collision system. This decides if this element will generate collisions that interact with the physics engine."
+mouse_filter = 0
+text = "Generates Collisions?"
+
+[node name="CenterContainer" type="CenterContainer" parent="GeneratesCollisions" unique_id=1806887610]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CollisionSelection" type="CheckBox" parent="GeneratesCollisions/CenterContainer" unique_id=2065675708]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+icon_alignment = 1
+
 [node name="MoveType" type="HBoxContainer" parent="." unique_id=1478306920]
 visible = false
 layout_mode = 2

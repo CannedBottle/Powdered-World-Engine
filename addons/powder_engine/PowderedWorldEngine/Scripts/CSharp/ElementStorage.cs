@@ -26,14 +26,14 @@ public partial class ElementStorage : Resource
 
 	private static readonly Godot.Collections.Dictionary<StringName, ElementAttributes> DefaultAttributes = new Godot.Collections.Dictionary<StringName, ElementAttributes>
 	{
-		{(StringName)"AIR", new ElementAttributes(ElementTypes.STATIC, MoveTypes.NONE, new Color(0.0f, 0.0f, 0.0f, 0.0f), 0.0f, null, null, null)},
-		{(StringName)"SAND", new ElementAttributes(ElementTypes.SOLID, MoveTypes.SAND, new Color(1.0f, 0.93f, 0.474f, 1.0f), 0.1f, null, null, null)},
-		{(StringName)"WATER", new ElementAttributes(ElementTypes.LIQUID, MoveTypes.LIQUID, new Color(0.112f, 0.644f, 0.93f, 0.6f), 0.0f, null, null, null)},
-		{(StringName)"ACID", new ElementAttributes(ElementTypes.LIQUID, MoveTypes.LIQUID, new Color(0.678f, 1.0f, 0.31f, 0.75f), 0.0f, null, new Godot.Collections.Array<Reaction>{AcidReaction2.Clone(), AcidReaction.Clone()}, null)},
-		{(StringName)"STONE", new ElementAttributes(ElementTypes.SOLID, MoveTypes.STONE, new Color(0.58f, 0.58f, 0.58f, 1.0f), 0.1f, null, null, null)},
-		{(StringName)"WALL", new ElementAttributes(ElementTypes.STATIC, MoveTypes.NONE, new Color(0.27f, 0.27f, 0.27f, 1.0f), 0.1f, null, null, null)},
-		{(StringName)"SMOKE", new ElementAttributes(ElementTypes.GAS, MoveTypes.GAS, new Color(0.102f, 0.102f, 0.102f, 0.49f), 0.025f, null, null, null)},
-		{(StringName)"FIRE", new ElementAttributes(ElementTypes.GAS, MoveTypes.CUSTOM, new Color(1.0f, 0.584f, 0.0f), 0.15f, null, null, new FireBehavior())},
+		{(StringName)"AIR", new ElementAttributes(ElementTypes.STATIC, MoveTypes.NONE, new Color(0.0f, 0.0f, 0.0f, 0.0f), 0.0f, null, null, null, false)},
+		{(StringName)"SAND", new ElementAttributes(ElementTypes.SOLID, MoveTypes.SAND, new Color(1.0f, 0.93f, 0.474f, 1.0f), 0.1f, null, null, null, true)},
+		{(StringName)"WATER", new ElementAttributes(ElementTypes.LIQUID, MoveTypes.LIQUID, new Color(0.112f, 0.644f, 0.93f, 0.6f), 0.0f, null, null, null, false)},
+		{(StringName)"ACID", new ElementAttributes(ElementTypes.LIQUID, MoveTypes.LIQUID, new Color(0.678f, 1.0f, 0.31f, 0.75f), 0.0f, null, new Godot.Collections.Array<Reaction>{AcidReaction2.Clone(), AcidReaction.Clone()}, null, false)},
+		{(StringName)"STONE", new ElementAttributes(ElementTypes.SOLID, MoveTypes.STONE, new Color(0.58f, 0.58f, 0.58f, 1.0f), 0.1f, null, null, null, true)},
+		{(StringName)"WALL", new ElementAttributes(ElementTypes.STATIC, MoveTypes.NONE, new Color(0.27f, 0.27f, 0.27f, 1.0f), 0.1f, null, null, null, true)},
+		{(StringName)"SMOKE", new ElementAttributes(ElementTypes.GAS, MoveTypes.GAS, new Color(0.102f, 0.102f, 0.102f, 0.49f), 0.025f, null, null, null, false)},
+		{(StringName)"FIRE", new ElementAttributes(ElementTypes.GAS, MoveTypes.CUSTOM, new Color(1.0f, 0.584f, 0.0f), 0.15f, null, null, new FireBehavior(), false)},
 	};
 
 

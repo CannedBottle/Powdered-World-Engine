@@ -279,8 +279,8 @@ public partial class CollisionComponent : StaticBody2D
 			
 			char tls = '0';
 			char trs = '0';
-			char bls = bl != null && bl.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
-			char brs = br != null && br.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
+			char bls = bl != null && bl.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
 
 			int lineState = GetIntRepresentation(tls, trs, brs, bls);
 
@@ -310,8 +310,8 @@ public partial class CollisionComponent : StaticBody2D
 			
 			char tls = '0';
 			char bls = '0';
-			char trs = tr != null && tr.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
-			char brs = br != null && br.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
+			char trs = tr != null && tr.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
 
 			int lineState = GetIntRepresentation(tls, trs, brs, bls);
 
@@ -347,10 +347,10 @@ public partial class CollisionComponent : StaticBody2D
 			Cell br = cell.GetNeighbor(new Vector2I(1, 1), Simulation);
 
 			// added "s" to represent solid
-			char tls = cell.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
-			char bls = bl != null && bl.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
-			char trs = tr != null && tr.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
-			char brs = br != null && br.Attributes.Type == ElementTypes.SOLID ? '1' : '0';
+			char tls = cell.Attributes.GeneratesCollisions ? '1' : '0';
+			char bls = bl != null && bl.Attributes.GeneratesCollisions ? '1' : '0';
+			char trs = tr != null && tr.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
 
 			int lineState = GetIntRepresentation(tls, trs, brs, bls);
 			
