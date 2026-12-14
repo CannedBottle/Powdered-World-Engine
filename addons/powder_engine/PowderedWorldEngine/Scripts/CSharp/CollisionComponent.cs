@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Security.Cryptography;
 using Godot;
-using Godot.NativeInterop;
 using static SandInfo;
 
 [GlobalClass]
@@ -222,6 +219,11 @@ public partial class CollisionComponent : StaticBody2D
 	public List<Chain> closedChains = new List<Chain>{};
 
 	/// <summary>
+	/// used to organize generated polygons by the chunk they're in.
+	/// </summary>
+	public Dictionary<Vector2I, List<CollisionPolygon2D>> ChunkPosToPolygons = new Dictionary<Vector2I, List<CollisionPolygon2D>>{};
+
+	/// <summary>
 	/// holds the index where the generated CollisionPolygon2Ds start, to allow for non-dynamically added children to be present in this node.
 	/// </summary>
 	private int polygonStartIndex = -1;
@@ -230,22 +232,60 @@ public partial class CollisionComponent : StaticBody2D
     {
         base._Draw();
 		
-		foreach(Chain chain in closedChains)
+		foreach(Vector2I chunkPos in ChunkPosToPolygons.Keys)
 		{
-			Vector2[] points = chain.SegmentsToArray();
-			if (SimplifyLines)
+			foreach (CollisionPolygon2D polygon in ChunkPosToPolygons[chunkPos])
 			{
-				points = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, points);	
-			}
+				Vector2[] points = polygon.Polygon;
 
-			for(int i = 0; i < points.Length; i += 2)
-			{
-				DrawLine(points[i], points[i + 1], Colors.White, 0.75f);
-			}	
+				// draw the line
+				for(int i = 0; i < points.Length; i += 2)
+				{
+					DrawLine(points[i], points[i + 1], Colors.White, 0.75f);
+				}
+			}
 		}
-		
 
     }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+
+		if(what == NotificationReady)
+		{
+			Simulation.ChunkRemoved += OnSimulationChunkRemoved;
+			Simulation.SimulationTick += OnSimulationTick;
+		}
+		else if (what == NotificationExitTree)
+		{
+			Simulation.ChunkRemoved -= OnSimulationChunkRemoved;
+			Simulation.SimulationTick -= OnSimulationTick;
+		}
+
+    }
+
+	private void OnSimulationChunkRemoved(Vector2I chunkPos)
+	{
+		if (ChunkPosToPolygons.ContainsKey(chunkPos))
+		{
+
+			foreach (CollisionPolygon2D polygon in ChunkPosToPolygons[chunkPos])
+			{
+				polygon.QueueFree();
+			}
+
+			ChunkPosToPolygons.Remove(chunkPos);
+		}
+	}
+
+	private void OnSimulationTick()
+	{
+		foreach (Chunk chunk in Simulation.Chunks.Values)
+		{
+			
+		}
+	}
 
 	public void InitSegmentsFromWorld()
 	{
@@ -254,21 +294,35 @@ public partial class CollisionComponent : StaticBody2D
 
 		foreach(Chunk chunk in Simulation.Chunks.Values)
 		{
-			GetSegmentsFromChunk(chunk);
+			//GetSegmentsFromChunk(chunk);
+			GenerateCollisions(chunk);
 		}
 
-		GetPaddingSegments();
 
-		UpdateAllPolygons();
+		//UpdateAllPolygons();
 
 		// uncomment to show debug isolines
 		QueueRedraw(); 
 	}
 
 	/// <summary>
+	/// uses marching squares to get the collisions shapes inside <c>chunk</c> and creates CollisionPolygon2Ds to add those to the physics simulation.<br/>
+	/// closedChains and Chains will be cleared at the beginning of this function to ensure no extra polygons are created.
+	/// </summary>
+	/// <param name="chunk"></param>
+	public void GenerateCollisions(Chunk chunk)
+	{
+		Chains.Clear();
+		closedChains.Clear();
+
+		GetSegmentsFromChunk(chunk);
+		UpdatePolygonsInChunk(chunk);
+	}
+
+	/// <summary>
 	/// gets the marching squares segments from empty cells outside the world border one cell to the left and one cell up. this fixes an issue of chains on those borders not closing.
 	/// </summary>
-	public void GetPaddingSegments()
+	private void GetPaddingSegments()
 	{
 		// loop over top boundary, then left (this loop goes over the very top-left pixel, and the second one doesn't so it doesnt get run twice)
 		for(int i = Simulation.SimulationMinExtents.X - 1; i <= Simulation.SimulationMaxExtents.X; i++)
@@ -335,16 +389,86 @@ public partial class CollisionComponent : StaticBody2D
 
 	}
 
+	/// <summary>
+	/// gets marching squares values for a length of cells that doesnt exist top most and left most of the chunk, used for when just finding chains for a specific chunk
+	/// </summary>
+	/// <param name="chunk"></param>
+	private void GetPaddingCellsFromChunk(Chunk chunk)
+	{
+		// loop over top boundary, then left (this loop goes over the very top-left pixel, and the second one doesn't so it doesnt get run twice)
+		for(int i = chunk.MinExtents.X - 1; i <= chunk.MaxExtents.X; i++)
+		{
+			// no top-right, since there will never be one
+			Cell bl = chunk.Contains(new Vector2I(i, chunk.MinExtents.Y)) ?  Simulation.GetCell(new Vector2I(i, chunk.MinExtents.Y)): null;
+			Cell br = chunk.Contains(new Vector2I(i + 1, chunk.MinExtents.Y)) ?  Simulation.GetCell(new Vector2I(i + 1, chunk.MinExtents.Y)): null;
+
+			char tls = '0';
+			char trs = '0';
+			char bls = bl != null && bl.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
+
+			int lineState = GetIntRepresentation(tls, trs, brs, bls);
+
+			// get midpoints to start with
+			Vector2 midpointTop = Simulation.LocalToWorld(new Vector2I(i, chunk.MinExtents.Y - 1));
+			midpointTop.X += (float)(Simulation.PixelScale * 0.5);
+			Vector2 midpointLeft = Simulation.LocalToWorld(new Vector2I(i, chunk.MinExtents.Y - 1));
+			midpointLeft.Y += (float)(Simulation.PixelScale * 0.5);
+
+			Segment[] linesToAdd = getIso(lineState, midpointTop, midpointLeft);
+			for(int n = 0; n < linesToAdd.Length; n++)
+			{
+				if(!float.IsNaN(linesToAdd[n].startPoint.X))
+				{
+					AddCollisionSegment(linesToAdd[n]);
+				}
+			}
+
+		}
+
+		// loop over left boundary
+		for(int i = chunk.MinExtents.Y; i <= chunk.MaxExtents.Y; i++)
+		{
+			// no bottom-left, since there will never be one
+			Cell tr = chunk.Contains(new Vector2I(chunk.MinExtents.X, i)) ?  Simulation.GetCell(new Vector2I(chunk.MinExtents.X, i)): null;
+			Cell br = chunk.Contains(new Vector2I(chunk.MinExtents.X, i + 1)) ?  Simulation.GetCell(new Vector2I(chunk.MinExtents.X, i + 1)): null;
+			
+			char tls = '0';
+			char bls = '0';
+			char trs = tr != null && tr.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
+
+			int lineState = GetIntRepresentation(tls, trs, brs, bls);
+
+			// get midpoints to start with
+			Vector2 midpointTop = Simulation.LocalToWorld(new Vector2I(chunk.MinExtents.X - 1, i));
+			midpointTop.X += (float)(Simulation.PixelScale * 0.5);
+			Vector2 midpointLeft = Simulation.LocalToWorld(new Vector2I(chunk.MinExtents.X - 1, i));
+			midpointLeft.Y += (float)(Simulation.PixelScale * 0.5);
+
+			Segment[] linesToAdd = getIso(lineState, midpointTop, midpointLeft);
+			for(int n = 0; n < linesToAdd.Length; n++)
+			{
+				if(!float.IsNaN(linesToAdd[n].startPoint.X))
+				{
+					AddCollisionSegment(linesToAdd[n]);
+				}
+			}
+
+		}
+	}
 
 	// For solving cells outside of said chunk: try and get a neighbor from a chunk next to it, and otherwise treat it as empty.
 	public void GetSegmentsFromChunk(Chunk chunk)
 	{
+		GetPaddingCellsFromChunk(chunk);
+
 		foreach(Cell cell in chunk.Cells)
 		{
 			// Neighbors (tr = top right, bl = bottom left, etc.)
-			Cell tr = cell.GetNeighbor(Vector2I.Right, Simulation);
-			Cell bl = cell.GetNeighbor(Vector2I.Down, Simulation);
-			Cell br = cell.GetNeighbor(new Vector2I(1, 1), Simulation);
+			Cell tr = GetCellNeighbor(cell, Vector2I.Right);
+			Cell bl = GetCellNeighbor(cell, Vector2I.Down);
+			Cell br = GetCellNeighbor(cell, new Vector2I(1, 1));
 
 			// added "s" to represent solid
 			char tls = cell.Attributes.GeneratesCollisions ? '1' : '0';
@@ -373,9 +497,25 @@ public partial class CollisionComponent : StaticBody2D
 	}
 
 	/// <summary>
-	/// creates, deletes and updates the collision polygons that this node is responsible for handling.
+	/// Used so I can test different methods for getting neighbors easier (for instance, I am using this to test out keeping collision shapes inside their own polygons)
 	/// </summary>
-	public void UpdateAllPolygons()
+	/// <param name="cell"></param>
+	/// <param name="neighbor"></param>
+	/// <returns></returns>
+	public Cell GetCellNeighbor(Cell cell, Vector2I neighbor)
+	{	
+		Vector2I testPosition = cell.Position + neighbor;
+		if (!cell.CellChunk.Contains(testPosition))
+		{
+			return null;
+		}
+		else
+		{
+			return cell.GetNeighbor(neighbor, Simulation);;
+		}
+	}
+
+	private void UpdatePolygonStartIndex()
 	{
 		Godot.Collections.Array<Node> childrenList = GetChildren();
 		// find the start index
@@ -391,7 +531,17 @@ public partial class CollisionComponent : StaticBody2D
 				}
 			}
 		}
+	}
 
+	/// <summary>
+	/// <b>Deprecated. use</b> <c>UpdatePolygonsInChunk</c> <b>instead.</b> (i know it was before release but whatever) <br/>
+	/// creates, deletes and updates the collision polygons that this node is responsible for handling.
+	/// This function is for the non-chunk specific collisions system.
+	/// </summary>
+	private void UpdateAllPolygons()
+	{
+		Godot.Collections.Array<Node> childrenList = GetChildren();
+		UpdatePolygonStartIndex();
 	
 		int i = 0;
 		
@@ -440,6 +590,88 @@ public partial class CollisionComponent : StaticBody2D
 			}
 		}
 
+	}
+
+	/// <summary>
+	/// assumes the Chains dict only contains chains from <c>chunk</c>. cannot be used in conjunction with <c>UpdateAllPolygons</c>.
+	/// </summary>
+	/// <param name="chunk"></param>
+	public void UpdatePolygonsInChunk(Chunk chunk)
+	{
+		Godot.Collections.Array<Node> childList = GetChildren();
+
+		int i = 0;
+
+		foreach(Chain chain in closedChains)
+		{
+
+			List<CollisionPolygon2D> polygonList = new List<CollisionPolygon2D>{};
+
+			// add a dict entry for this chunk if one doesn't exist
+			if (ChunkPosToPolygons.TryGetValue(chunk.ChunkPosition, out List<CollisionPolygon2D> polygons))
+			{
+				polygonList = polygons;
+			}
+			else
+			{
+				ChunkPosToPolygons.Add(chunk.ChunkPosition, new List<CollisionPolygon2D>{});
+				polygonList = ChunkPosToPolygons[chunk.ChunkPosition];
+			}
+
+
+			// if there is already a collisionPolygon made
+			if (polygonList.Count > i)
+			{
+				// set the segments
+				CollisionPolygon2D polygon = polygonList[i];
+				polygon.Polygon = chain.SegmentsToArray();
+				
+				if (SimplifyLines)
+				{
+					polygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, polygon.Polygon);	
+				}
+				
+			}
+			else // else create a new polygon
+			{
+				CollisionPolygon2D newPolygon = new CollisionPolygon2D();
+				newPolygon.Name = "Generated" + GetChildren().Count;
+				newPolygon.BuildMode = CollisionPolygon2D.BuildModeEnum.Segments;
+
+				newPolygon.Polygon = chain.SegmentsToArray();
+
+				if (SimplifyLines)
+				{
+					newPolygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, newPolygon.Polygon);
+				}
+
+				AddChild(newPolygon);
+
+				polygonList.Add(newPolygon);
+			}
+
+			i++;
+		}
+
+		
+
+		// clear the closed chains so its empty for the next chunk
+		closedChains.Clear();
+	}
+
+	/// <summary>
+	/// deletes collision polygons for chunks that aren't loaded in the simulation.
+	/// </summary>
+	public void CleanCollisionDict()
+	{
+
+		foreach(Vector2I chunkPos in ChunkPosToPolygons.Keys)
+		{
+			if (!Simulation.SimContainsChunk(chunkPos))
+			{
+				ChunkPosToPolygons.Remove(chunkPos);
+			}
+		}
 	}
 
 	public void AddCollisionSegment(Segment segment)

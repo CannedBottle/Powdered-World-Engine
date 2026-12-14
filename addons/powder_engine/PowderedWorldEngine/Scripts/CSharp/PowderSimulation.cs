@@ -892,9 +892,6 @@ public partial class PowderSimulation : Node2D
 			UpdateTime = Time.GetTicksUsec() / 1000.0f;
 			// ----------------------------------------------------------------------------
 
-			// emits signal when updated
-			EmitSignal(SignalName.SimulationTick);
-
 			// constrains chunks if FollowEnabled is true 
 			if (FollowEnabled && TicksPassed == 1)
 			{
@@ -906,6 +903,9 @@ public partial class PowderSimulation : Node2D
 			//-----------------------------------------------------------------------------
 			UpdateTime = Time.GetTicksUsec() / 1000.0f - UpdateTime;
 			RenderChunkUpdates();
+
+			// emits signal when updated
+			EmitSignal(SignalName.SimulationTick);
 
 			TicksPassed += 1;
 			TicksPassed %= 2;
