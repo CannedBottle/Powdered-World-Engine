@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using static SandInfo;
 
@@ -211,6 +212,9 @@ public partial class CollisionComponent : StaticBody2D
 	[Export] bool SimplifyLines = true;
 	[Export] double DouglasPeuckerEpsilon = 0.6;
 
+	[ExportGroup("Auto-Generation")]
+	[Export] bool autoGenerateCollisions = false;
+
 	/// <summary>
 	/// Contains the endpoints of the chains as keys (each unclosed chain has 2 entries, both pointing to the same Chain object)
 	/// </summary>
@@ -281,10 +285,17 @@ public partial class CollisionComponent : StaticBody2D
 
 	private void OnSimulationTick()
 	{
-		foreach (Chunk chunk in Simulation.Chunks.Values)
+		if(autoGenerateCollisions == false)
 		{
-			
+			return;
 		}
+
+			foreach (Chunk chunk in Simulation.Chunks.Values)
+			{
+				// if a cell was moved in the last frame, update that chunk's collision
+				GenerateCollisions(chunk);
+			}
+
 	}
 
 	public void InitSegmentsFromWorld()
@@ -598,27 +609,25 @@ public partial class CollisionComponent : StaticBody2D
 	/// <param name="chunk"></param>
 	public void UpdatePolygonsInChunk(Chunk chunk)
 	{
-		Godot.Collections.Array<Node> childList = GetChildren();
+
+		List<CollisionPolygon2D> polygonList;
+
+		// add a dict entry for this chunk if one doesn't exist
+		if (ChunkPosToPolygons.TryGetValue(chunk.ChunkPosition, out List<CollisionPolygon2D> polygons))
+		{
+			polygonList = polygons;
+		}
+		else
+		{
+			ChunkPosToPolygons.Add(chunk.ChunkPosition, new List<CollisionPolygon2D>{});
+			polygonList = ChunkPosToPolygons[chunk.ChunkPosition];
+		}
 
 		int i = 0;
 
 		foreach(Chain chain in closedChains)
 		{
-
-			List<CollisionPolygon2D> polygonList = new List<CollisionPolygon2D>{};
-
-			// add a dict entry for this chunk if one doesn't exist
-			if (ChunkPosToPolygons.TryGetValue(chunk.ChunkPosition, out List<CollisionPolygon2D> polygons))
-			{
-				polygonList = polygons;
-			}
-			else
-			{
-				ChunkPosToPolygons.Add(chunk.ChunkPosition, new List<CollisionPolygon2D>{});
-				polygonList = ChunkPosToPolygons[chunk.ChunkPosition];
-			}
-
-
+			
 			// if there is already a collisionPolygon made
 			if (polygonList.Count > i)
 			{
@@ -653,7 +662,12 @@ public partial class CollisionComponent : StaticBody2D
 			i++;
 		}
 
-		
+		// delete extra polygons if needed
+			for(int n = polygonList.Count - 1; n >= i; n--)
+			{
+				polygonList[n].QueueFree();
+				polygonList.RemoveAt(n);
+			}
 
 		// clear the closed chains so its empty for the next chunk
 		closedChains.Clear();

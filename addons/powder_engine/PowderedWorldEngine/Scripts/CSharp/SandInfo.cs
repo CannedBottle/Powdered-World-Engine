@@ -893,6 +893,9 @@ public partial class SandInfo : Node
 		public Vector2I MaxExtents;
 		public Vector2I MinExtents;
 
+		// whether, last tick, any of this chunk's cells were updated.
+		public bool ChangedLastTick = false;
+
 
 		// ----- dirty rect vars ----- //
 		public Vector2I DirtyRectMax;
@@ -1001,6 +1004,7 @@ public partial class SandInfo : Node
 		/// <param name="tick"></param>
 		public void UpdateCells(PowderSimulation simRef, int tick)
 		{
+
 			if (Sleeping)
 			{
 				return;
@@ -1042,6 +1046,8 @@ public partial class SandInfo : Node
 			//sleeps chunk if no cells are updated
 			if(UpdatedCellsIndexes.Count == 0)
 			{
+				ChangedLastTick = false;
+				
 				if (InsomniaCount >= Insomnia - 1)
 				{
 					InsomniaCount = 0;
@@ -1078,7 +1084,9 @@ public partial class SandInfo : Node
 			{
 				UpdatedCellsMask[cell.ChunkIdx] = true;
 			}
-		
+
+			ChangedLastTick = true;
+
 			OnChange.Invoke(ChunkPosition);
 
 		}
