@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+
 using static Elements;
 
 
@@ -423,6 +424,17 @@ public partial class PowderSimulation : Node2D
 	public Vector2 LocalToWorld(Vector2I fromLocal, bool includeParentOffset = true)
 	{
 		return fromLocal * PixelScale + (Position * (includeParentOffset ? 1 : 0)) + new Vector2(PixelScale * 0.5f, PixelScale * 0.5f);
+	}
+
+	/// <summary>
+	/// Thread-safe version of LocalToWorld
+	/// </summary>
+	/// <param name="fromLocal"></param>
+	/// <param name="fromParentPosition"></param>
+	/// <returns></returns>
+	public Vector2 LocalToWorld(Vector2I fromLocal, Vector2 fromParentPosition)
+	{
+		return fromLocal * PixelScale + fromParentPosition + new Vector2(PixelScale * 0.5f, PixelScale * 0.5f);
 	}
 
 	/// <summary></summary>

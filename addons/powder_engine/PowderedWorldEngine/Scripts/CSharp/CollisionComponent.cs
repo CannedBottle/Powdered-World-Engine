@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 using static SandInfo;
 
@@ -208,12 +211,26 @@ public partial class CollisionComponent : StaticBody2D
 	/// </summary>
 	[Export] public PowderSimulation Simulation;
 
+	/// <summary>
+	/// Whether to use multithreading to slightly speed up time to generate collisions from the simulation. Does not speed up time to generate CollisionPolygon2D nodes, since operations on the scene tree are not thread-safe.
+	/// </summary>
+	[Export] public bool MultithreadedGeneration = true;
+
 	[ExportGroup("Line Simplification")]
 	[Export] bool SimplifyLines = true;
 	[Export] double DouglasPeuckerEpsilon = 0.6;
 
 	[ExportGroup("Auto-Generation")]
 	[Export] bool autoGenerateCollisions = false;
+
+	/// <summary>
+	/// time it took the generation of collisions to complete last frame.
+	/// </summary>
+	public float deltaCollisionGen = 0.0f;
+	/// <summary>
+	/// time it took the generation of CollisionPolygon2Ds to complete last frame.
+	/// </summary>
+	public float deltaNodeCreation = 0.0f;
 
 	/// <summary>
 	/// Contains the endpoints of the chains as keys (each unclosed chain has 2 entries, both pointing to the same Chain object)
@@ -231,6 +248,11 @@ public partial class CollisionComponent : StaticBody2D
 	/// holds the index where the generated CollisionPolygon2Ds start, to allow for non-dynamically added children to be present in this node.
 	/// </summary>
 	private int polygonStartIndex = -1;
+
+	/// <summary>
+	/// list of the chunks that are currently being updated by a separate thread, used to prevent two threads working on a chunk at the same time
+	/// </summary>
+	private List<Vector2I> updatingCollisionsChunkPositions = new List<Vector2I>{};
 
     public override void _Draw() // draw isolines for debug
     {
@@ -290,11 +312,18 @@ public partial class CollisionComponent : StaticBody2D
 			return;
 		}
 
-			foreach (Chunk chunk in Simulation.Chunks.Values)
+		deltaCollisionGen = 0;
+		deltaNodeCreation = 0;
+
+		foreach (Chunk chunk in Simulation.Chunks.Values)
+		{
+			// if a cell was moved in the last frame, update that chunk's collision
+			if (chunk.ChangedLastTick)
 			{
-				// if a cell was moved in the last frame, update that chunk's collision
-				GenerateCollisions(chunk);
+				GenerateCollisions(chunk);	
 			}
+		}
+
 
 	}
 
@@ -305,15 +334,11 @@ public partial class CollisionComponent : StaticBody2D
 
 		foreach(Chunk chunk in Simulation.Chunks.Values)
 		{
-			//GetSegmentsFromChunk(chunk);
 			GenerateCollisions(chunk);
 		}
 
-
-		//UpdateAllPolygons();
-
 		// uncomment to show debug isolines
-		QueueRedraw(); 
+		//QueueRedraw(); 
 	}
 
 	/// <summary>
@@ -321,13 +346,48 @@ public partial class CollisionComponent : StaticBody2D
 	/// closedChains and Chains will be cleared at the beginning of this function to ensure no extra polygons are created.
 	/// </summary>
 	/// <param name="chunk"></param>
-	public void GenerateCollisions(Chunk chunk)
+	public async void GenerateCollisions(Chunk chunk)
 	{
 		Chains.Clear();
 		closedChains.Clear();
 
-		GetSegmentsFromChunk(chunk);
-		UpdatePolygonsInChunk(chunk);
+		Vector2 threadSafeNodePos = Simulation.Position;
+
+		List<Chain> completeChains;
+
+		float genStartTime = Time.GetTicksMsec();
+
+		if (MultithreadedGeneration)
+		{
+			if (updatingCollisionsChunkPositions.Contains(chunk.ChunkPosition)) // stop execution if this chunk is being updated by another thread
+			{
+				return;
+			}
+
+			updatingCollisionsChunkPositions.Add(chunk.ChunkPosition);
+
+			completeChains = await Task.Run(
+				() => GetSegmentsFromChunk(chunk, threadSafeNodePos)
+			);
+
+			updatingCollisionsChunkPositions.Remove(chunk.ChunkPosition);
+
+		}
+		else
+		{
+			completeChains = GetSegmentsFromChunk(chunk, threadSafeNodePos);	
+		}
+		
+		deltaCollisionGen += Time.GetTicksMsec() - genStartTime;
+
+		// ---------------------------------------------
+
+		float nodeStartTime = Time.GetTicksMsec();
+
+		UpdatePolygonsInChunk(chunk, completeChains);
+
+		deltaNodeCreation += Time.GetTicksMsec() - nodeStartTime;
+
 	}
 
 	/// <summary>
@@ -469,6 +529,77 @@ public partial class CollisionComponent : StaticBody2D
 		}
 	}
 
+	/// <summary>
+	/// gets marching squares values for a length of cells that doesnt exist top most and left most of the chunk, used for when just finding chains for a specific chunk. <br/>
+	/// Thread-safe version of GetPaddingCellsFromChunk().
+	/// </summary>
+	/// <param name="chunk"></param>
+	/// <param name="parentPosition"></param>
+	private void GetPaddingCellsFromChunk(Chunk chunk, Vector2 parentPosition, Dictionary<Vector2, Chain> chainDict, List<Chain> closedChainList)
+	{
+		// loop over top boundary, then left (this loop goes over the very top-left pixel, and the second one doesn't so it doesnt get run twice)
+		for(int i = chunk.MinExtents.X - 1; i <= chunk.MaxExtents.X; i++)
+		{
+			// no top-right, since there will never be one
+			Cell bl = chunk.Contains(new Vector2I(i, chunk.MinExtents.Y)) ?  Simulation.GetCell(new Vector2I(i, chunk.MinExtents.Y)): null;
+			Cell br = chunk.Contains(new Vector2I(i + 1, chunk.MinExtents.Y)) ?  Simulation.GetCell(new Vector2I(i + 1, chunk.MinExtents.Y)): null;
+
+			char tls = '0';
+			char trs = '0';
+			char bls = bl != null && bl.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
+
+			int lineState = GetIntRepresentation(tls, trs, brs, bls);
+
+			// get midpoints to start with
+			Vector2 midpointTop = Simulation.LocalToWorld(new Vector2I(i, chunk.MinExtents.Y - 1), parentPosition);
+			midpointTop.X += (float)(Simulation.PixelScale * 0.5);
+			Vector2 midpointLeft = Simulation.LocalToWorld(new Vector2I(i, chunk.MinExtents.Y - 1), parentPosition);
+			midpointLeft.Y += (float)(Simulation.PixelScale * 0.5);
+
+			Segment[] linesToAdd = getIso(lineState, midpointTop, midpointLeft);
+			for(int n = 0; n < linesToAdd.Length; n++)
+			{
+				if(!float.IsNaN(linesToAdd[n].startPoint.X))
+				{
+					AddCollisionSegment(linesToAdd[n], chainDict, closedChainList);
+				}
+			}
+
+		}
+
+		// loop over left boundary
+		for(int i = chunk.MinExtents.Y; i <= chunk.MaxExtents.Y; i++)
+		{
+			// no bottom-left, since there will never be one
+			Cell tr = chunk.Contains(new Vector2I(chunk.MinExtents.X, i)) ?  Simulation.GetCell(new Vector2I(chunk.MinExtents.X, i)): null;
+			Cell br = chunk.Contains(new Vector2I(chunk.MinExtents.X, i + 1)) ?  Simulation.GetCell(new Vector2I(chunk.MinExtents.X, i + 1)): null;
+			
+			char tls = '0';
+			char bls = '0';
+			char trs = tr != null && tr.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
+
+			int lineState = GetIntRepresentation(tls, trs, brs, bls);
+
+			// get midpoints to start with
+			Vector2 midpointTop = Simulation.LocalToWorld(new Vector2I(chunk.MinExtents.X - 1, i), parentPosition);
+			midpointTop.X += (float)(Simulation.PixelScale * 0.5);
+			Vector2 midpointLeft = Simulation.LocalToWorld(new Vector2I(chunk.MinExtents.X - 1, i), parentPosition);
+			midpointLeft.Y += (float)(Simulation.PixelScale * 0.5);
+
+			Segment[] linesToAdd = getIso(lineState, midpointTop, midpointLeft);
+			for(int n = 0; n < linesToAdd.Length; n++)
+			{
+				if(!float.IsNaN(linesToAdd[n].startPoint.X))
+				{
+					AddCollisionSegment(linesToAdd[n], chainDict, closedChainList);
+				}
+			}
+
+		}
+	}
+
 	// For solving cells outside of said chunk: try and get a neighbor from a chunk next to it, and otherwise treat it as empty.
 	public void GetSegmentsFromChunk(Chunk chunk)
 	{
@@ -505,6 +636,53 @@ public partial class CollisionComponent : StaticBody2D
 				}
 
 		}
+	}
+
+	/// <summary>
+	/// Thread-safe version
+	/// </summary>
+	/// <param name="chunk"></param>
+	/// <param name="parentPosition"></param>
+	public List<Chain> GetSegmentsFromChunk(Chunk chunk, Vector2 parentPosition)
+	{
+		Dictionary<Vector2, Chain> chains = new Dictionary<Vector2, Chain>{};
+		List<Chain> completeChains = new List<Chain>{};
+
+		GetPaddingCellsFromChunk(chunk, parentPosition, chains, completeChains);
+
+		foreach(Cell cell in chunk.Cells)
+		{
+			// Neighbors (tr = top right, bl = bottom left, etc.)
+			Cell tr = GetCellNeighbor(cell, Vector2I.Right);
+			Cell bl = GetCellNeighbor(cell, Vector2I.Down);
+			Cell br = GetCellNeighbor(cell, new Vector2I(1, 1));
+
+			// added "s" to represent solid
+			char tls = cell.Attributes.GeneratesCollisions ? '1' : '0';
+			char bls = bl != null && bl.Attributes.GeneratesCollisions ? '1' : '0';
+			char trs = tr != null && tr.Attributes.GeneratesCollisions ? '1' : '0';
+			char brs = br != null && br.Attributes.GeneratesCollisions ? '1' : '0';
+
+			int lineState = GetIntRepresentation(tls, trs, brs, bls);
+			
+			// get midpoints to start with
+			Vector2 midpointTop = Simulation.LocalToWorld(cell.Position, parentPosition);
+			midpointTop.X += (float)(Simulation.PixelScale * 0.5);
+			Vector2 midpointLeft = Simulation.LocalToWorld(cell.Position, parentPosition);
+			midpointLeft.Y += (float)(Simulation.PixelScale * 0.5);
+
+			Segment[] linesToAdd = getIso(lineState, midpointTop, midpointLeft);
+				for(int i = 0; i < linesToAdd.Length; i++)
+				{
+					if(!float.IsNaN(linesToAdd[i].startPoint.X))
+					{
+						AddCollisionSegment(linesToAdd[i], chains, completeChains);
+					}
+				}
+
+		}
+
+		return completeChains;
 	}
 
 	/// <summary>
@@ -673,6 +851,78 @@ public partial class CollisionComponent : StaticBody2D
 		closedChains.Clear();
 	}
 
+
+	/// <summary>
+	/// assumes the Chains dict only contains chains from <c>chunk</c>. cannot be used in conjunction with <c>UpdateAllPolygons</c>. Thread-safe overload.
+	/// </summary>
+	/// <param name="chunk"></param>
+	public void UpdatePolygonsInChunk(Chunk chunk, List<Chain> completeChains)
+	{
+
+		List<CollisionPolygon2D> polygonList;
+
+		// add a dict entry for this chunk if one doesn't exist
+		if (ChunkPosToPolygons.TryGetValue(chunk.ChunkPosition, out List<CollisionPolygon2D> polygons))
+		{
+			polygonList = polygons;
+		}
+		else
+		{
+			ChunkPosToPolygons.Add(chunk.ChunkPosition, new List<CollisionPolygon2D>{});
+			polygonList = ChunkPosToPolygons[chunk.ChunkPosition];
+		}
+
+		int i = 0;
+
+		foreach(Chain chain in completeChains)
+		{
+			
+			// if there is already a collisionPolygon made
+			if (polygonList.Count > i)
+			{
+				// set the segments
+				CollisionPolygon2D polygon = polygonList[i];
+				polygon.Polygon = chain.SegmentsToArray();
+				
+				if (SimplifyLines)
+				{
+					polygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, polygon.Polygon);	
+				}
+				
+			}
+			else // else create a new polygon
+			{
+				CollisionPolygon2D newPolygon = new CollisionPolygon2D();
+				newPolygon.Name = "Generated" + GetChildren().Count;
+				newPolygon.BuildMode = CollisionPolygon2D.BuildModeEnum.Segments;
+
+				newPolygon.Polygon = chain.SegmentsToArray();
+
+				if (SimplifyLines)
+				{
+					newPolygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, newPolygon.Polygon);
+				}
+
+				AddChild(newPolygon);
+
+				polygonList.Add(newPolygon);
+			}
+
+			i++;
+		}
+
+		// delete extra polygons if needed
+			for(int n = polygonList.Count - 1; n >= i; n--)
+			{
+				polygonList[n].QueueFree();
+				polygonList.RemoveAt(n);
+			}
+
+		// clear the closed chains so its empty for the next chunk
+		closedChains.Clear();
+	}
+
+
 	/// <summary>
 	/// deletes collision polygons for chunks that aren't loaded in the simulation.
 	/// </summary>
@@ -780,15 +1030,119 @@ public partial class CollisionComponent : StaticBody2D
 	}
 
 	/// <summary>
+	/// Thread-safe overload. Uses a given dict instead of hard-coding it.
+	/// </summary>
+	/// <param name="segment"></param>
+	public void AddCollisionSegment(Segment segment, Dictionary<Vector2, Chain> to, List<Chain> closedTo)
+	{
+		if(to.Count == 0) // if no chains, create one (one dict entry for each end)
+		{
+			AddNewChain(segment, to);
+			return;
+		}
+
+		bool segmentAdded = false;
+		
+
+		for(int i = 0; i < 2; i++)
+		{
+			Vector2 currentEnd = i == 0 ? segment.startPoint : segment.endPoint;
+
+			if(to.TryGetValue(currentEnd, out Chain connectedChain))
+			{
+				// check for other end if it wasnt already checked
+				if (i == 0 && to.TryGetValue(segment.endPoint, out Chain secondConnectedChain))
+				{
+					// if they are connected, merge the two chains
+					
+					
+					// remove dict entries first
+					to.Remove(connectedChain.ends[0]);
+					to.Remove(connectedChain.ends[1]);
+					
+					if(connectedChain != secondConnectedChain)
+					{
+						to.Remove(secondConnectedChain.ends[0]);
+						to.Remove(secondConnectedChain.ends[1]);	
+					}
+
+					connectedChain.AddConnectedSegment(segment, currentEnd);
+
+					if(connectedChain != secondConnectedChain)
+					{
+						connectedChain.CombineWith(secondConnectedChain);	
+					}
+
+
+					if(connectedChain.closed == true)
+					{
+						closedTo.Add(connectedChain);
+					}
+					else
+					{
+						to.Add(connectedChain.ends[0], connectedChain);
+						to.Add(connectedChain.ends[1], connectedChain);	
+					}
+
+				}
+				else // if they are not connected, add the segment normally
+				{
+					// remove dict entries first
+					to.Remove(connectedChain.ends[0]);
+					to.Remove(connectedChain.ends[1]);
+
+					connectedChain.AddConnectedSegment(segment, currentEnd);
+
+					if(connectedChain.closed == true)
+					{
+						closedTo.Add(connectedChain);
+					}
+					else
+					{
+						to.Add(connectedChain.ends[0], connectedChain);
+						to.Add(connectedChain.ends[1], connectedChain);	
+					}
+				}
+
+
+				segmentAdded = true;
+				break;
+				
+			}
+			else // if chains doesn't contain currentEnd, try the next end
+			{
+				continue;
+			}
+		}
+		
+
+		// if it doesn't fit, make a new one
+		if(segmentAdded == false)
+		{
+			AddNewChain(segment, to);
+			return;
+		}
+	}
+	
+
+	/// <summary>
 	/// Adds a new Chain to the dictionary (one entry per end of the chain) without checking connections in the dictionary.
 	/// </summary>
 	/// <param name="from"></param>
-	public void AddNewChain(Segment from)
+	public void AddNewChain(Segment from, Dictionary<Vector2, Chain> to = null)
 	{
 		Chain newChain = new Chain(from);
 
-		Chains.Add(newChain.ends[0], newChain);
-		Chains.Add(newChain.ends[1], newChain);
+		if(to == null)
+		{
+			Chains.Add(newChain.ends[0], newChain);
+			Chains.Add(newChain.ends[1], newChain);
+		}
+		else
+		{
+			to.Add(newChain.ends[0], newChain);
+			to.Add(newChain.ends[1], newChain);
+		}
 	}
 
 

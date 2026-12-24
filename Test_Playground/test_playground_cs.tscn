@@ -7,9 +7,13 @@
 [ext_resource type="Script" uid="uid://bor3cnwg1stod" path="res://addons/powder_engine/PowderedWorldEngine/Scripts/CSharp/ChunkPosVisualizer.cs" id="3_rvngg"]
 [ext_resource type="Texture2D" uid="uid://1qu0gcqovs3r" path="res://Test_Playground/Pause.svg" id="4_r0ubx"]
 [ext_resource type="Texture2D" uid="uid://fkaei5up58co" path="res://Test_Playground/ArrowRight.svg" id="5_65cau"]
+[ext_resource type="Script" uid="uid://2ag8w3n2php8" path="res://Test_Playground/Player2.cs" id="5_ruibj"]
 [ext_resource type="Texture2D" uid="uid://0wfxwmclxoui" path="res://addons/powder_engine/PowderedWorldEngine/Assets/Add.svg" id="7_pme4i"]
 [ext_resource type="Texture2D" uid="uid://f74vflvc1qcr" path="res://addons/powder_engine/PowderedWorldEngine/Assets/Remove.svg" id="8_typh4"]
 [ext_resource type="Script" uid="uid://3d70syh41vkb" path="res://addons/powder_engine/PowderedWorldEngine/Scripts/CSharp/CollisionComponent.cs" id="10_aw28y"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_j1j3w"]
+size = Vector2(40, 40)
 
 [sub_resource type="Curve" id="Curve_q510b"]
 _data = [Vector2(0.011235952, 0), 0.0, 0.0, 0, 0, Vector2(0.23220974, 1), 0.0, 0.0, 0, 0, Vector2(0.8052435, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
@@ -40,7 +44,6 @@ alpha_curve = SubResource("CurveTexture_ew800")
 [node name="Test_Playground CS" type="Node2D" unique_id=1643439571]
 script = ExtResource("1_q510b")
 brushSize = 3
-GenerateNoiseWall = true
 
 [node name="PowderSimulation" type="Node2D" parent="." unique_id=215125392 node_paths=PackedStringArray("FollowNode")]
 script = ExtResource("2_sl452")
@@ -59,12 +62,26 @@ z_index = 10
 script = ExtResource("10_aw28y")
 Simulation = NodePath("../PowderSimulation")
 autoGenerateCollisions = true
-ticksPerCalculation = 0
 metadata/_custom_type_script = "uid://3d70syh41vkb"
 
 [node name="player" type="Sprite2D" parent="." unique_id=421318543]
 position = Vector2(-278, -3103)
 texture = ExtResource("3_6jmkn")
+
+[node name="player2" type="CharacterBody2D" parent="." unique_id=1011806470]
+position = Vector2(285, 0)
+script = ExtResource("5_ruibj")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="player2" unique_id=1872572355]
+shape = SubResource("RectangleShape2D_j1j3w")
+
+[node name="ColorRect" type="ColorRect" parent="player2" unique_id=1685204440]
+offset_left = -20.0
+offset_top = -20.0
+offset_right = 20.0
+offset_bottom = 20.0
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=648436282]
 
 [node name="ChunkPosVisualizer" type="Node2D" parent="." unique_id=1331985921 node_paths=PackedStringArray("Simulation")]
 visible = false
@@ -75,7 +92,7 @@ metadata/_custom_type_script = "uid://bor3cnwg1stod"
 
 [node name="camera" type="Camera2D" parent="." unique_id=1204493082]
 anchor_mode = 0
-zoom = Vector2(3.435, 3.435)
+zoom = Vector2(1.5, 1.5)
 script = ExtResource("3_q510b")
 use_camera_drag = true
 
@@ -116,6 +133,21 @@ text = "d:"
 [node name="misc time" type="Label" parent="ui/VBoxContainer" unique_id=327662920]
 layout_mode = 2
 text = "misc:"
+
+[node name="cgen times" type="FoldableContainer" parent="ui/VBoxContainer" unique_id=727087912]
+layout_mode = 2
+title = "cgen times"
+
+[node name="VBoxContainer" type="VBoxContainer" parent="ui/VBoxContainer/cgen times" unique_id=831659513]
+layout_mode = 2
+
+[node name="collision gen time" type="Label" parent="ui/VBoxContainer/cgen times/VBoxContainer" unique_id=1060764280]
+layout_mode = 2
+text = "cgen time: "
+
+[node name="node gen time" type="Label" parent="ui/VBoxContainer/cgen times/VBoxContainer" unique_id=133860100]
+layout_mode = 2
+text = "ngen time:"
 
 [node name="debugswitch" type="CheckButton" parent="ui/VBoxContainer" unique_id=21945265]
 layout_mode = 2

@@ -15,6 +15,8 @@ public partial class TestPlaygroundCS : Node2D
 	private Label UTime;
 	private Label DTime;
 	private Label MTime;
+	private Label CGenTime;
+	private Label NGenTime;
 	private CheckButton DebugSwitch;
 	private Button PauseButton;
 	private Button NextFrameButton;
@@ -66,6 +68,8 @@ public partial class TestPlaygroundCS : Node2D
 		UTime = GetNode<Label>("ui/VBoxContainer/update time");
 		DTime = GetNode<Label>("ui/VBoxContainer/draw time");
 		MTime = GetNode<Label>("ui/VBoxContainer/misc time");
+		CGenTime = GetNode<Label>("ui/VBoxContainer/cgen times/VBoxContainer/collision gen time");
+		NGenTime = GetNode<Label>("ui/VBoxContainer/cgen times/VBoxContainer/node gen time");
 		DebugSwitch = GetNode<CheckButton>("ui/VBoxContainer/debugswitch");
 		PauseButton = GetNode<Button>("ui/VBoxContainer/pause");
 		NextFrameButton = GetNode<Button>("ui/VBoxContainer/forward");
@@ -156,6 +160,9 @@ public partial class TestPlaygroundCS : Node2D
 		UTime.Text = "u: " + Sim.UpdateTime.ToString();
 		DTime.Text = "d: " + Sim.DrawTime.ToString();
 		MTime.Text = "misc: " + Sim.MiscTime.ToString();
+
+		CGenTime.Text = "cgen time: " + collisionComponent.deltaCollisionGen;
+		NGenTime.Text = "ngen time: " + collisionComponent.deltaNodeCreation;
 
 		if(!SimPaused)
 		{
