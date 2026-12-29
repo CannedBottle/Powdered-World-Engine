@@ -69,6 +69,7 @@ position = Vector2(-278, -3103)
 texture = ExtResource("3_6jmkn")
 
 [node name="player2" type="CharacterBody2D" parent="." unique_id=1011806470]
+z_index = -5
 position = Vector2(285, 0)
 script = ExtResource("5_ruibj")
 

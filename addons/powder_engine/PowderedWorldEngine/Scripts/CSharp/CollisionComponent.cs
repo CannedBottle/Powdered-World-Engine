@@ -126,7 +126,7 @@ public partial class CollisionComponent : StaticBody2D
 		public void CombineWith(Chain otherChain)
 		{
 			// the list in the otherChain object that is connected to this Chain's backSegments list
-
+			
 			int connectedIndex = ends[0] == otherChain.ends[0] || ends[0] == otherChain.ends[1] ? 0 : 1;
 
 			// get full list, not separated into two
@@ -243,6 +243,11 @@ public partial class CollisionComponent : StaticBody2D
 	/// used to organize generated polygons by the chunk they're in.
 	/// </summary>
 	public Dictionary<Vector2I, List<CollisionPolygon2D>> ChunkPosToPolygons = new Dictionary<Vector2I, List<CollisionPolygon2D>>{};
+
+	/// <summary>
+	/// used to organize generated bodies by the chunk they're in.
+	/// </summary>
+	public Dictionary<Vector2I, Rid> ChunkPosToBodyRID = new Dictionary<Vector2I, Rid>{};
 
 	/// <summary>
 	/// holds the index where the generated CollisionPolygon2Ds start, to allow for non-dynamically added children to be present in this node.
@@ -384,7 +389,8 @@ public partial class CollisionComponent : StaticBody2D
 
 		float nodeStartTime = Time.GetTicksMsec();
 
-		UpdatePolygonsInChunk(chunk, completeChains);
+		//UpdatePolygonsInChunk(chunk, completeChains);
+		UpdateCollisionShapesInChunk(chunk, completeChains);
 
 		deltaNodeCreation += Time.GetTicksMsec() - nodeStartTime;
 
@@ -858,7 +864,7 @@ public partial class CollisionComponent : StaticBody2D
 	/// <param name="chunk"></param>
 	public void UpdatePolygonsInChunk(Chunk chunk, List<Chain> completeChains)
 	{
-
+		
 		List<CollisionPolygon2D> polygonList;
 
 		// add a dict entry for this chunk if one doesn't exist
@@ -918,10 +924,87 @@ public partial class CollisionComponent : StaticBody2D
 				polygonList.RemoveAt(n);
 			}
 
-		// clear the closed chains so its empty for the next chunk
-		closedChains.Clear();
 	}
 
+	/// <summary>
+	/// Uses PhysicsServer2D to create collision shapes.
+	/// </summary>
+	public void UpdateCollisionShapesInChunk(Chunk chunk, List<Chain> completeChains)
+	{
+		Rid bodyRID;
+
+		// add a dict entry for this chunk if one doesn't exist
+		if (ChunkPosToBodyRID.TryGetValue(chunk.ChunkPosition, out Rid RID))
+		{
+			bodyRID = RID;
+		}
+		else
+		{
+			if(completeChains.Count <= 0)
+			{
+				return;
+			}
+
+			// create a new body
+			Rid newBody = PhysicsServer2D.BodyCreate();
+
+			PhysicsServer2D.BodySetMode(newBody, PhysicsServer2D.BodyMode.Static);
+			PhysicsServer2D.BodySetSpace(newBody, GetWorld2D().Space);
+
+			// TODO: Create a way to change the collision layers --------------------------------------------------------------------------------------------------------------------
+
+			ChunkPosToBodyRID.Add(chunk.ChunkPosition, newBody);
+			bodyRID = newBody;
+		}
+
+		// ***** Add the shapes *****
+
+		DeleteShapesFromBody(bodyRID);
+
+		foreach(Chain chain in completeChains)
+		{
+			
+			// create a new shape
+			Vector2[] points;
+
+			points = chain.SegmentsToArray();
+
+			if (SimplifyLines)
+			{
+				points = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, points);
+			}
+
+			CreateCollisionShape(points, bodyRID);
+
+		}
+
+	}
+
+	private void DeleteShapesFromBody(Rid bodyRID)
+	{
+		// free the shapes
+		for(int i = 0; i < PhysicsServer2D.BodyGetShapeCount(bodyRID); i++)
+		{
+			PhysicsServer2D.FreeRid(PhysicsServer2D.BodyGetShape(bodyRID, i));
+		}
+		// clear shapes from the body
+		PhysicsServer2D.BodyClearShapes(bodyRID);
+	}
+
+	/// <summary>
+	/// Creates a new shape using the PhysicsServer2D assigned to bodyRID.
+	/// </summary>
+	/// <param name="points"></param>
+	private Rid CreateCollisionShape(Vector2[] points, Rid bodyRID)
+	{
+		Rid newShape = PhysicsServer2D.ConcavePolygonShapeCreate();
+
+		PhysicsServer2D.ShapeSetData(newShape, points);
+
+		PhysicsServer2D.BodyAddShape(bodyRID, newShape);
+
+		return newShape;
+	}
 
 	/// <summary>
 	/// deletes collision polygons for chunks that aren't loaded in the simulation.
