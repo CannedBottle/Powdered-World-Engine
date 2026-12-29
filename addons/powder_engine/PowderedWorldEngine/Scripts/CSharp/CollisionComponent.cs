@@ -298,15 +298,14 @@ public partial class CollisionComponent : StaticBody2D
 
 	private void OnSimulationChunkRemoved(Vector2I chunkPos)
 	{
-		if (ChunkPosToPolygons.ContainsKey(chunkPos))
+		if (ChunkPosToBodyRID.ContainsKey(chunkPos))
 		{
 
-			foreach (CollisionPolygon2D polygon in ChunkPosToPolygons[chunkPos])
-			{
-				polygon.QueueFree();
-			}
+			DeleteShapesFromBody(ChunkPosToBodyRID[chunkPos]);
 
-			ChunkPosToPolygons.Remove(chunkPos);
+			PhysicsServer2D.FreeRid(ChunkPosToBodyRID[chunkPos]);
+
+			ChunkPosToBodyRID.Remove(chunkPos);
 		}
 	}
 
@@ -389,7 +388,6 @@ public partial class CollisionComponent : StaticBody2D
 
 		float nodeStartTime = Time.GetTicksMsec();
 
-		//UpdatePolygonsInChunk(chunk, completeChains);
 		UpdateCollisionShapesInChunk(chunk, completeChains);
 
 		deltaNodeCreation += Time.GetTicksMsec() - nodeStartTime;
@@ -729,136 +727,6 @@ public partial class CollisionComponent : StaticBody2D
 	}
 
 	/// <summary>
-	/// <b>Deprecated. use</b> <c>UpdatePolygonsInChunk</c> <b>instead.</b> (i know it was before release but whatever) <br/>
-	/// creates, deletes and updates the collision polygons that this node is responsible for handling.
-	/// This function is for the non-chunk specific collisions system.
-	/// </summary>
-	private void UpdateAllPolygons()
-	{
-		Godot.Collections.Array<Node> childrenList = GetChildren();
-		UpdatePolygonStartIndex();
-	
-		int i = 0;
-		
-		foreach(Chain chain in closedChains)
-		{
-
-			// if there is already a collisionPolygon made
-			if (childrenList.Count > i + polygonStartIndex && childrenList[i + polygonStartIndex].Name.ToString().Contains("Generated") && childrenList[i + polygonStartIndex] is CollisionPolygon2D)
-			{
-				// set the segments
-				CollisionPolygon2D polygon = (CollisionPolygon2D)childrenList[i + polygonStartIndex];
-				polygon.Polygon = chain.SegmentsToArray();
-				
-				if (SimplifyLines)
-				{
-					polygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, polygon.Polygon);	
-				}
-				
-			}
-			else // else create a new polygon
-			{
-				CollisionPolygon2D newPolygon = new CollisionPolygon2D();
-				newPolygon.Name = "Generated" + GetChildren().Count;
-				newPolygon.BuildMode = CollisionPolygon2D.BuildModeEnum.Segments;
-
-				newPolygon.Polygon = chain.SegmentsToArray();
-
-				if (SimplifyLines)
-				{
-					newPolygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, newPolygon.Polygon);
-				}
-
-				AddChild(newPolygon);
-			}
-
-			i++;
-		}
-
-		// delete any unnecessary nodes
-		if(closedChains.Count < GetChildren().Count - polygonStartIndex)
-		{
-			int idxToDelete = closedChains.Count + polygonStartIndex;
-			for(int n = 0; n < GetChildren().Count - polygonStartIndex - closedChains.Count; n++)
-			{
-				GetChild(idxToDelete + n).QueueFree();
-			}
-		}
-
-	}
-
-	/// <summary>
-	/// assumes the Chains dict only contains chains from <c>chunk</c>. cannot be used in conjunction with <c>UpdateAllPolygons</c>.
-	/// </summary>
-	/// <param name="chunk"></param>
-	public void UpdatePolygonsInChunk(Chunk chunk)
-	{
-
-		List<CollisionPolygon2D> polygonList;
-
-		// add a dict entry for this chunk if one doesn't exist
-		if (ChunkPosToPolygons.TryGetValue(chunk.ChunkPosition, out List<CollisionPolygon2D> polygons))
-		{
-			polygonList = polygons;
-		}
-		else
-		{
-			ChunkPosToPolygons.Add(chunk.ChunkPosition, new List<CollisionPolygon2D>{});
-			polygonList = ChunkPosToPolygons[chunk.ChunkPosition];
-		}
-
-		int i = 0;
-
-		foreach(Chain chain in closedChains)
-		{
-			
-			// if there is already a collisionPolygon made
-			if (polygonList.Count > i)
-			{
-				// set the segments
-				CollisionPolygon2D polygon = polygonList[i];
-				polygon.Polygon = chain.SegmentsToArray();
-				
-				if (SimplifyLines)
-				{
-					polygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, polygon.Polygon);	
-				}
-				
-			}
-			else // else create a new polygon
-			{
-				CollisionPolygon2D newPolygon = new CollisionPolygon2D();
-				newPolygon.Name = "Generated" + GetChildren().Count;
-				newPolygon.BuildMode = CollisionPolygon2D.BuildModeEnum.Segments;
-
-				newPolygon.Polygon = chain.SegmentsToArray();
-
-				if (SimplifyLines)
-				{
-					newPolygon.Polygon = DouglasPeucker(Simulation.PixelScale * DouglasPeuckerEpsilon, newPolygon.Polygon);
-				}
-
-				AddChild(newPolygon);
-
-				polygonList.Add(newPolygon);
-			}
-
-			i++;
-		}
-
-		// delete extra polygons if needed
-			for(int n = polygonList.Count - 1; n >= i; n--)
-			{
-				polygonList[n].QueueFree();
-				polygonList.RemoveAt(n);
-			}
-
-		// clear the closed chains so its empty for the next chunk
-		closedChains.Clear();
-	}
-
-
-	/// <summary>
 	/// assumes the Chains dict only contains chains from <c>chunk</c>. cannot be used in conjunction with <c>UpdateAllPolygons</c>. Thread-safe overload.
 	/// </summary>
 	/// <param name="chunk"></param>
@@ -1007,16 +875,22 @@ public partial class CollisionComponent : StaticBody2D
 	}
 
 	/// <summary>
-	/// deletes collision polygons for chunks that aren't loaded in the simulation.
+	/// Searches for and deletes collision bodies and shapes for chunks that aren't loaded in the simulation. Should not need to be used, since this happens automatically.
 	/// </summary>
 	public void CleanCollisionDict()
 	{
 
-		foreach(Vector2I chunkPos in ChunkPosToPolygons.Keys)
+		foreach(Vector2I chunkPos in ChunkPosToBodyRID.Keys)
 		{
 			if (!Simulation.SimContainsChunk(chunkPos))
 			{
-				ChunkPosToPolygons.Remove(chunkPos);
+				Rid bodyRID = ChunkPosToBodyRID[chunkPos];
+
+				DeleteShapesFromBody(bodyRID);
+
+				PhysicsServer2D.FreeRid(bodyRID);
+
+				ChunkPosToBodyRID.Remove(chunkPos);
 			}
 		}
 	}
