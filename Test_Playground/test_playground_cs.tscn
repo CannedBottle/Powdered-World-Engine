@@ -57,7 +57,7 @@ ShowSimBorder = true
 SimBorderWidth = 10
 metadata/_custom_type_script = "uid://b5ufmvvm0i4bm"
 
-[node name="CollisionComponent" type="StaticBody2D" parent="." unique_id=917109579 node_paths=PackedStringArray("Simulation")]
+[node name="CollisionComponent" type="Node2D" parent="." unique_id=1864245860 node_paths=PackedStringArray("Simulation")]
 z_index = 10
 script = ExtResource("10_aw28y")
 Simulation = NodePath("../PowderSimulation")

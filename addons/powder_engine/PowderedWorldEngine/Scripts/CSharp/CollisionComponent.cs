@@ -1,15 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using static SandInfo;
 
 [GlobalClass]
 [Icon("uid://dnxmfptxe6eoy")]
-public partial class CollisionComponent : StaticBody2D
+public partial class CollisionComponent : Node2D
 {
 
 	/// <summary>
