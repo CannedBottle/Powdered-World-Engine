@@ -162,7 +162,7 @@ public partial class TestPlaygroundCS : Node2D
 		MTime.Text = "misc: " + Sim.MiscTime.ToString();
 
 		CGenTime.Text = "cgen time: " + collisionComponent.deltaCollisionGen;
-		NGenTime.Text = "ngen time: " + collisionComponent.deltaNodeCreation;
+		NGenTime.Text = "ngen time: " + collisionComponent.deltaPhysicsUpdate;
 
 		if(!SimPaused)
 		{
