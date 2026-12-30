@@ -29,13 +29,10 @@ public partial class TestPlaygroundCS : Node2D
 	private Button FlushButton;
 
 	private CollisionComponent collisionComponent;
+	private SimInteractionComponent interactComponent;
 	private Button collisionInitButton;
 
 	private ChunkPosVisualizer PosVisualizer;
-
-	private Sprite2D Player;
-
-	private static readonly float PLAYER_SPEED = 750.0f;
 
 	private bool SimPaused = false;
 
@@ -83,10 +80,9 @@ public partial class TestPlaygroundCS : Node2D
 		PosVisualizer = GetNode<ChunkPosVisualizer>("ChunkPosVisualizer");
 
 		collisionComponent = GetNode<CollisionComponent>("CollisionComponent");
+		interactComponent = GetNode<SimInteractionComponent>("player2/SimInteractionComponent");
 		collisionInitButton = GetNode<Button>("ui/VBoxContainer/collisions");
 
-
-		Player = GetNode<Sprite2D>("player");
 
 		
 		WorldSave = WorldStreamer.Open("user://pwengine/worlds/WorldTest.pwdr", Sim);
@@ -161,27 +157,14 @@ public partial class TestPlaygroundCS : Node2D
 		DTime.Text = "d: " + Sim.DrawTime.ToString();
 		MTime.Text = "misc: " + Sim.MiscTime.ToString();
 
-		CGenTime.Text = "cgen time: " + collisionComponent.deltaCollisionGen;
-		NGenTime.Text = "ngen time: " + collisionComponent.deltaPhysicsUpdate;
+		CGenTime.Text = "cgen: " + collisionComponent.deltaCollisionGen;
+		NGenTime.Text = "sgen: " + collisionComponent.deltaPhysicsUpdate;
 
 		if(!SimPaused)
 		{
 			Sim.UpdateSimulation();
 		}
-
-
 	}
-
-    public override void _PhysicsProcess(double delta)
-    {
-        base._PhysicsProcess(delta);
-
-		// handle player movement
-		Vector2 velo = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
-		Player.Position += new Vector2(velo.X * PLAYER_SPEED * (float)delta,
-		velo.Y * PLAYER_SPEED * (float)delta);
-    }
-
 
 	private void GenerateWallWorld()
 	{

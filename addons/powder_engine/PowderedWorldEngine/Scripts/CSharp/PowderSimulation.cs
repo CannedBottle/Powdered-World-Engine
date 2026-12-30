@@ -423,7 +423,7 @@ public partial class PowderSimulation : Node2D
 	/// <returns>the given cell local simulation position translated into world position.</returns>
 	public Vector2 LocalToWorld(Vector2I fromLocal, bool includeParentOffset = true)
 	{
-		return fromLocal * PixelScale + (Position * (includeParentOffset ? 1 : 0)) + new Vector2(PixelScale * 0.5f, PixelScale * 0.5f);
+		return fromLocal * PixelScale + (GlobalPosition * (includeParentOffset ? 1 : 0)) + new Vector2(PixelScale * 0.5f, PixelScale * 0.5f);
 	}
 
 	/// <summary>
@@ -445,7 +445,7 @@ public partial class PowderSimulation : Node2D
 	{
 		Vector2 centerOffset = new Vector2(IndividualChunkSize, IndividualChunkSize) / 2.0f * PixelScale;
 
-		return fromLocal * PixelScale * IndividualChunkSize + centerOffset + (Position * (includeParentOffset ? 1 : 0));
+		return fromLocal * PixelScale * IndividualChunkSize + centerOffset + (GlobalPosition * (includeParentOffset ? 1 : 0));
 	}
 
 	/// <summary></summary>

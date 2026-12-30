@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://c6kb7kabsigl2" path="res://Test_Playground/TestPlaygroundCS.cs" id="1_q510b"]
 [ext_resource type="Script" uid="uid://b5ufmvvm0i4bm" path="res://addons/powder_engine/PowderedWorldEngine/Scripts/CSharp/PowderSimulation.cs" id="2_sl452"]
-[ext_resource type="Texture2D" uid="uid://b0ol6juljiyfp" path="res://addons/powder_engine/PowderedWorldEngine/Assets/PowderedWorldIcon.png" id="3_6jmkn"]
 [ext_resource type="Script" uid="uid://d2qdk4il2fgb5" path="res://Test_Playground/cameraController.gd" id="3_q510b"]
 [ext_resource type="Script" uid="uid://bor3cnwg1stod" path="res://addons/powder_engine/PowderedWorldEngine/Scripts/CSharp/ChunkPosVisualizer.cs" id="3_rvngg"]
 [ext_resource type="Texture2D" uid="uid://1qu0gcqovs3r" path="res://Test_Playground/Pause.svg" id="4_r0ubx"]
@@ -14,6 +13,8 @@
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_j1j3w"]
 size = Vector2(40, 40)
+
+[sub_resource type="WorldBoundaryShape2D" id="WorldBoundaryShape2D_j1j3w"]
 
 [sub_resource type="Curve" id="Curve_q510b"]
 _data = [Vector2(0.011235952, 0), 0.0, 0.0, 0, 0, Vector2(0.23220974, 1), 0.0, 0.0, 0, 0, Vector2(0.8052435, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
@@ -45,13 +46,12 @@ alpha_curve = SubResource("CurveTexture_ew800")
 script = ExtResource("1_q510b")
 brushSize = 3
 
-[node name="PowderSimulation" type="Node2D" parent="." unique_id=215125392 node_paths=PackedStringArray("FollowNode")]
+[node name="PowderSimulation" type="Node2D" parent="." unique_id=215125392]
 script = ExtResource("2_sl452")
 IndividualChunkSize = 64
 ChunkGridSize = Vector2i(5, 3)
 Centered = true
 PixelScale = 3
-FollowNode = NodePath("../player")
 FollowAreaConstraint = Rect2(0, 0, 1500, 1100)
 ShowSimBorder = true
 SimBorderWidth = 10
@@ -63,10 +63,6 @@ script = ExtResource("10_aw28y")
 Simulation = NodePath("../PowderSimulation")
 autoGenerateCollisions = true
 metadata/_custom_type_script = "uid://3d70syh41vkb"
-
-[node name="player" type="Sprite2D" parent="." unique_id=421318543]
-position = Vector2(-278, -3103)
-texture = ExtResource("3_6jmkn")
 
 [node name="player2" type="CharacterBody2D" parent="." unique_id=1011806470]
 z_index = -5
@@ -82,14 +78,18 @@ offset_top = -20.0
 offset_right = 20.0
 offset_bottom = 20.0
 
-[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=648436282]
-
 [node name="ChunkPosVisualizer" type="Node2D" parent="." unique_id=1331985921 node_paths=PackedStringArray("Simulation")]
 visible = false
 script = ExtResource("3_rvngg")
 Simulation = NodePath("../PowderSimulation")
 LabelScale = 1.5
 metadata/_custom_type_script = "uid://bor3cnwg1stod"
+
+[node name="ground" type="StaticBody2D" parent="." unique_id=1744187466]
+position = Vector2(511, 384)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ground" unique_id=1549050119]
+shape = SubResource("WorldBoundaryShape2D_j1j3w")
 
 [node name="camera" type="Camera2D" parent="." unique_id=1204493082]
 anchor_mode = 0
@@ -137,6 +137,7 @@ text = "misc:"
 
 [node name="cgen times" type="FoldableContainer" parent="ui/VBoxContainer" unique_id=727087912]
 layout_mode = 2
+focus_mode = 0
 title = "cgen times"
 
 [node name="VBoxContainer" type="VBoxContainer" parent="ui/VBoxContainer/cgen times" unique_id=831659513]
@@ -153,6 +154,7 @@ text = "ngen time:"
 [node name="debugswitch" type="CheckButton" parent="ui/VBoxContainer" unique_id=21945265]
 layout_mode = 2
 size_flags_horizontal = 0
+focus_mode = 0
 text = "Debug"
 
 [node name="pause" type="Button" parent="ui/VBoxContainer" unique_id=1651608771]
