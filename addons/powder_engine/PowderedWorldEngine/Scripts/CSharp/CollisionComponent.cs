@@ -229,6 +229,11 @@ public partial class CollisionComponent : Node2D
 	[ExportGroup("Auto-Generation")]
 	[Export] bool autoGenerateCollisions = true;
 
+	[ExportGroup("Layers")]
+
+	[Export(PropertyHint.Layers2DPhysics)] public uint CollisionLayers = 1;
+	[Export(PropertyHint.Layers2DPhysics)] public uint CollisionMasks = 1;
+
 	/// <summary>
 	/// The time it took the generation of collisions to complete last frame(in milliseconds).
 	/// </summary>
@@ -521,6 +526,8 @@ public partial class CollisionComponent : Node2D
 
 			PhysicsServer2D.BodySetMode(newBody, PhysicsServer2D.BodyMode.Static);
 			PhysicsServer2D.BodySetSpace(newBody, GetWorld2D().Space);
+			PhysicsServer2D.BodySetCollisionLayer(newBody, CollisionLayers);
+			PhysicsServer2D.BodySetCollisionMask(newBody, CollisionMasks);
 
 			// TODO: Create a way to change the collision layers --------------------------------------------------------------------------------------------------------------------
 
