@@ -213,24 +213,33 @@ public partial class CollisionComponent : Node2D
 	/// </summary>
 	[Export] public bool MultithreadedGeneration = true;
 
+	/// <summary>
+	/// Whether to run every generated collision shape through a simplification algorithm in order to speed up physics calculations.
+	/// </summary>
 	[ExportGroup("Line Simplification")]
 	[Export] bool SimplifyLines = true;
+	/// <summary>
+	/// 
+	/// </summary>
 	[Export] double DouglasPeuckerEpsilon = 0.6;
 
+	/// <summary>
+	/// Whether to automatically generate collisions for any chunk that has detected changes in the last frame.
+	/// </summary>
 	[ExportGroup("Auto-Generation")]
-	[Export] bool autoGenerateCollisions = false;
+	[Export] bool autoGenerateCollisions = true;
 
 	/// <summary>
-	/// time it took the generation of collisions to complete last frame.
+	/// The time it took the generation of collisions to complete last frame(in milliseconds).
 	/// </summary>
 	public float deltaCollisionGen = 0.0f;
 	/// <summary>
-	/// time it took the generation of physics objects to complete last frame.
+	/// The time it took the generation of physics objects to complete last frame(in milliseconds).
 	/// </summary>
 	public float deltaPhysicsUpdate = 0.0f;
 
 	/// <summary>
-	/// used to organize generated bodies by the chunk they're in.
+	/// A dictionary used to organize PhysicsServer2D-generated body RIDs by the chunk they're in.
 	/// </summary>
 	public Dictionary<Vector2I, Rid> ChunkPosToBodyRID = new Dictionary<Vector2I, Rid>{};
 
@@ -291,6 +300,9 @@ public partial class CollisionComponent : Node2D
 
 	}
 
+	/// <summary>
+	/// Loops through all active chunks and re-generates their collisions.
+	/// </summary>
 	public void InitSegmentsFromWorld()
 	{
 		foreach(Chunk chunk in Simulation.Chunks.Values)
@@ -300,8 +312,8 @@ public partial class CollisionComponent : Node2D
 	}
 
 	/// <summary>
-	/// uses marching squares to get the collisions shapes inside <c>chunk</c> and creates CollisionPolygon2Ds to add those to the physics simulation.<br/>
-	/// closedChains and Chains will be cleared at the beginning of this function to ensure no extra polygons are created.
+	/// uses marching squares to get the collisions shapes inside <c>chunk</c> and creates physics shapes using PhysicsServer2D to add those to the physics simulation.<br/>
+	/// If <c>MultithreadedGeneration</c> is <c>true</c> then the contour generation will be sent to a separate thread.
 	/// </summary>
 	/// <param name="chunk"></param>
 	public async void GenerateCollisions(Chunk chunk)
@@ -424,7 +436,7 @@ public partial class CollisionComponent : Node2D
 	/// </summary>
 	/// <param name="chunk"></param>
 	/// <param name="parentPosition"></param>
-	public List<Chain> GetSegmentsFromChunk(Chunk chunk, Vector2 parentPosition)
+	private List<Chain> GetSegmentsFromChunk(Chunk chunk, Vector2 parentPosition)
 	{
 		Dictionary<Vector2, Chain> chains = new Dictionary<Vector2, Chain>{};
 		List<Chain> completeChains = new List<Chain>{};
@@ -467,7 +479,7 @@ public partial class CollisionComponent : Node2D
 	}
 
 	/// <summary>
-	/// Used so I can test different methods for getting neighbors easier (for instance, I am using this to test out keeping collision shapes inside their own polygons)
+	/// Used as an overload to <c>Cell.GetNeighbor()</c> to keep collision shapes inside their own chunks.
 	/// </summary>
 	/// <param name="cell"></param>
 	/// <param name="neighbor"></param>
@@ -486,7 +498,7 @@ public partial class CollisionComponent : Node2D
 	}
 
 	/// <summary>
-	/// Uses PhysicsServer2D to create collision shapes.
+	/// Uses PhysicsServer2D to create collision shapes. This function is called in GenerateCollisions(), so it should not need to be used.
 	/// </summary>
 	public void UpdateCollisionShapesInChunk(Chunk chunk, List<Chain> completeChains)
 	{
@@ -568,7 +580,7 @@ public partial class CollisionComponent : Node2D
 	/// <summary>
 	/// Searches for and deletes collision bodies and shapes for chunks that aren't loaded in the simulation. Should not need to be used, since this happens automatically.
 	/// </summary>
-	public void CleanCollisionDict()
+	public void CleanCollisions()
 	{
 
 		foreach(Vector2I chunkPos in ChunkPosToBodyRID.Keys)
@@ -590,7 +602,7 @@ public partial class CollisionComponent : Node2D
 	/// Thread-safe overload. Uses a given dict instead of hard-coding it.
 	/// </summary>
 	/// <param name="segment"></param>
-	public void AddCollisionSegment(Segment segment, Dictionary<Vector2, Chain> to, List<Chain> closedTo)
+	private void AddCollisionSegment(Segment segment, Dictionary<Vector2, Chain> to, List<Chain> closedTo)
 	{
 		if(to.Count == 0) // if no chains, create one (one dict entry for each end)
 		{
@@ -686,7 +698,7 @@ public partial class CollisionComponent : Node2D
 	/// Adds a new Chain to the dictionary (one entry per end of the chain) without checking connections in the dictionary.
 	/// </summary>
 	/// <param name="from"></param>
-	public void AddNewChain(Segment from, Dictionary<Vector2, Chain> to)
+	private void AddNewChain(Segment from, Dictionary<Vector2, Chain> to)
 	{
 		Chain newChain = new Chain(from);
 		to.Add(newChain.ends[0], newChain);
@@ -695,7 +707,7 @@ public partial class CollisionComponent : Node2D
 
 
 	/// <summary></summary>
-	/// <returns>The integer representation of the 4 bits</returns>
+	/// <returns>The integer representation of the 4 bits used for the marching squares algorithm.</returns>
 	public int GetIntRepresentation(char topLeft, char topRight, char bottomRight, char bottomLeft)
 	{
 		char[] bits = [topLeft, topRight, bottomRight, bottomLeft];
@@ -769,6 +781,12 @@ public partial class CollisionComponent : Node2D
 
 	}
 
+	/// <summary>
+	/// 
+	/// </summary>
+	/// <param name="point"></param>
+	/// <param name="line"></param>
+	/// <returns></returns>
 	public double PerpendicularDistance(Vector2 point, Segment line)
 	{
 		// distance from point to line formula, using a line defined by 2 points: 
@@ -785,7 +803,7 @@ public partial class CollisionComponent : Node2D
 	}
 
 	/// <summary>
-	/// optimizes a line defined by an array of points by recursively deleting points from the line while keeping the overall shape.
+	/// Optimizes a line defined by an array of points by recursively deleting points from the line while keeping the overall shape.
 	/// </summary>
 	/// <param name="epsilon"></param>
 	/// <param name="points"></param>

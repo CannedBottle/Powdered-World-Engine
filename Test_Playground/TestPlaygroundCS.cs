@@ -29,7 +29,6 @@ public partial class TestPlaygroundCS : Node2D
 	private Button FlushButton;
 
 	private CollisionComponent collisionComponent;
-	private SimInteractionComponent interactComponent;
 	private Button collisionInitButton;
 
 	private ChunkPosVisualizer PosVisualizer;
@@ -80,7 +79,6 @@ public partial class TestPlaygroundCS : Node2D
 		PosVisualizer = GetNode<ChunkPosVisualizer>("ChunkPosVisualizer");
 
 		collisionComponent = GetNode<CollisionComponent>("CollisionComponent");
-		interactComponent = GetNode<SimInteractionComponent>("player2/SimInteractionComponent");
 		collisionInitButton = GetNode<Button>("ui/VBoxContainer/collisions");
 
 

@@ -61,7 +61,6 @@ metadata/_custom_type_script = "uid://b5ufmvvm0i4bm"
 z_index = 10
 script = ExtResource("10_aw28y")
 Simulation = NodePath("../PowderSimulation")
-autoGenerateCollisions = true
 metadata/_custom_type_script = "uid://3d70syh41vkb"
 
 [node name="player2" type="CharacterBody2D" parent="." unique_id=1011806470]

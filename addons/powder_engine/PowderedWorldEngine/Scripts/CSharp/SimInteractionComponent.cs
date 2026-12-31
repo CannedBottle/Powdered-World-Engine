@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 
 [GlobalClass]
+[Icon("uid://b2ino33kcma0")]
 public partial class SimInteractionComponent : Node2D
 {
     
@@ -56,6 +57,26 @@ public partial class SimInteractionComponent : Node2D
         }
 
         return elementOverlaps;
+    }
+
+
+    /// <summary>
+    /// Searches every Cell in the chunks that overlap the given <c>Shape</c> and returns those that overlap the <c>Shape</c>. Returns a Godot dictionary,
+    /// making this function usable for GDScript scripts.
+    /// </summary>
+    /// <returns>A Dictionary that contains the Elements (StringName instead of C# enum) that overlap the given <c>Shape</c> and how many times they appear.</returns>
+    public Godot.Collections.Dictionary<StringName, int> GetElementOverlapsGD()
+    {
+        Dictionary<Elements.AllElements, int> overlaps = GetElementOverlaps();
+
+        Godot.Collections.Dictionary<StringName, int> returnDict = new Godot.Collections.Dictionary<StringName, int>{}; 
+
+        foreach(Elements.AllElements key in overlaps.Keys)
+        {
+            returnDict.Add(key.ToString(), overlaps[key]);
+        }
+
+        return returnDict;
     }
 
     /// <summary>
