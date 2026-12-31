@@ -229,9 +229,19 @@ public partial class CollisionComponent : Node2D
 	[ExportGroup("Auto-Generation")]
 	[Export] bool autoGenerateCollisions = true;
 
+	/// <summary>
+	/// The collision layers the generated bodies have. They behave the same way collision layers do on any PhysicsObject2D. 
+	/// These are not updated across all generated bodies upon changing, so if they are changed at runtime
+	/// they will have to be updated using InitSegmentsFromWorld().
+	/// </summary>
 	[ExportGroup("Layers")]
-
 	[Export(PropertyHint.Layers2DPhysics)] public uint CollisionLayers = 1;
+
+	/// <summary>
+	/// The collision masks the generated bodies have. They behave the same way collision masks do on any PhysicsObject2D. 
+	/// These are not updated across all generated bodies upon changing, so if they are changed at runtime
+	/// they will have to be updated using InitSegmentsFromWorld().
+	/// </summary>
 	[Export(PropertyHint.Layers2DPhysics)] public uint CollisionMasks = 1;
 
 	/// <summary>
